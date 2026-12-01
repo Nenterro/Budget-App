@@ -19,7 +19,7 @@ const CACHE_TIME_KEY = 'budget_exchange_rates_time';
 const CACHE_DURATION = 1000 * 60 * 60 * 12; // 12 hours
 
 // Tunnel first; DuckDNS is the fallback (it cannot work on the CGNAT line).
-const INGEST_URLS = ['https://ingest-api.huzaifa.page', 'https://huz-ingest.duckdns.org:8888'];
+const INGEST_URLS = ['https://ingest-api.huzaifa.page', 'https://huz-ingest.duckdns.org'];
 const ELEVATE_CACHE_KEY = 'budget_elevate_rates';
 // Elevate moves its rate through the day; the server caches for 10 minutes.
 const ELEVATE_CACHE_DURATION = 1000 * 60 * 10;

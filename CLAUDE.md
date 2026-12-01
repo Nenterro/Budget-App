@@ -31,7 +31,7 @@ edited in place over SSH.
 - `budget-ingest` — the SMS/notification parser (FastAPI). Source in
   `~/Docker/budget-ingest`.
 - `pocketbase` — storage and auth, on port 8090, published as
-  `huz-budget.duckdns.org:8888`.
+  `huz-budget.duckdns.org`.
 - `duckdns` — keeps the duckdns hostnames pointed at the current IP.
 
 So a backend change is not live until the container is rebuilt. Pushing to
