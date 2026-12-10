@@ -40,33 +40,52 @@ import { usePageSettings, useAppearanceSettings } from '../context/SettingsConte
 
 const ROW_BATCH = 60;
 
-// One day's rows, mounted only while near the screen. Every row is a blurred
-// glass panel, and on iOS each backdrop-filter is its own GPU layer: with the
-// whole list mounted, a few hundred rows used up the page's memory and iOS
-// killed it ("A problem repeatedly occurred"). A day that scrolls well out of
-// view is swapped for an empty box of the height it had, so the scroll
-// position holds while only the rows around the screen exist.
-const NEAR_SCREEN_MARGIN = '1200px 0px';
+// Rows are mounted only while near the screen. Every row is a blurred glass
+// panel, and on iOS each backdrop-filter is its own GPU layer: with the whole
+// list mounted, a few hundred rows used up the page's memory and iOS killed it
+// ("A problem repeatedly occurred"). A row more than this far above or below
+// the visible area is swapped for an empty box of the height it had, so the
+// scroll position holds, and it is put back as it comes within range again.
+const NEAR_SCREEN_MARGIN = '1000px 0px';
 
-function TxGroup({ children }) {
+// One observer for every row, rather than one each.
+let rowObserver = null;
+const rowCallbacks = new Map();
+function observeRow(el, onChange) {
+  if (typeof IntersectionObserver === 'undefined') return () => {};
+  if (!rowObserver) {
+    rowObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) rowCallbacks.get(entry.target)?.(entry.isIntersecting);
+    }, { rootMargin: NEAR_SCREEN_MARGIN });
+  }
+  rowCallbacks.set(el, onChange);
+  rowObserver.observe(el);
+  return () => {
+    rowObserver.unobserve(el);
+    rowCallbacks.delete(el);
+  };
+}
+
+function TxRowSlot({ children }) {
   const ref = useRef(null);
   const heightRef = useRef(0);
   const [near, setNear] = useState(true);
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
-    const observer = new IntersectionObserver(([entry]) => {
-      // Measured while the rows are still mounted, just before they go.
-      if (!entry.isIntersecting) heightRef.current = el.offsetHeight;
-      setNear(entry.isIntersecting);
-    }, { rootMargin: NEAR_SCREEN_MARGIN });
-    observer.observe(el);
-    return () => observer.disconnect();
+    if (!el) return undefined;
+    return observeRow(el, (isNear) => {
+      // Measured while the row is still mounted, just before it goes.
+      if (!isNear) heightRef.current = el.offsetHeight;
+      setNear(isNear);
+    });
   }, []);
 
   return (
-    <div ref={ref} className="tx-group" style={near ? undefined : { height: heightRef.current }}>
+    <div
+      ref={ref}
+      style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '12px', ...(near ? {} : { height: heightRef.current }) }}
+    >
       {near ? children : null}
     </div>
   );
@@ -286,7 +305,7 @@ export default function Transactions() {
           </div>
         ) : (
           groupedTransactions.map(group => (
-            <TxGroup key={group.dateString}>
+            <div key={group.dateString} className="tx-group">
               <h3 className="tx-date-header">{formatDateHeader(group.dateString)}</h3>
 
               <div className="tx-group-items">
@@ -294,7 +313,7 @@ export default function Transactions() {
                   const { icon: Icon, color } = getCategoryDetails(tx.category, tx.type);
 
                   return (
-                    <div key={tx.id} style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginBottom: '12px' }}>
+                    <TxRowSlot key={tx.id}>
                       <div
                         className={`tx-row glass-panel ${openTxId === tx.id ? 'is-open' : ''}`}
                         onClick={() => setOpenTxId(openTxId === tx.id ? null : tx.id)}
@@ -359,13 +378,11 @@ export default function Transactions() {
                           </div>
                         </div>
                       </div>
-
-
-                    </div>
+                    </TxRowSlot>
                   );
                 })}
               </div>
-            </TxGroup>
+            </div>
           ))
         )}
         {hasMore && <div ref={loadMoreRef} className="tx-load-more" aria-hidden="true" />}
