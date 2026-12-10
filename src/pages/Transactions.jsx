@@ -40,6 +40,38 @@ import { usePageSettings, useAppearanceSettings } from '../context/SettingsConte
 
 const ROW_BATCH = 60;
 
+// One day's rows, mounted only while near the screen. Every row is a blurred
+// glass panel, and on iOS each backdrop-filter is its own GPU layer: with the
+// whole list mounted, a few hundred rows used up the page's memory and iOS
+// killed it ("A problem repeatedly occurred"). A day that scrolls well out of
+// view is swapped for an empty box of the height it had, so the scroll
+// position holds while only the rows around the screen exist.
+const NEAR_SCREEN_MARGIN = '1200px 0px';
+
+function TxGroup({ children }) {
+  const ref = useRef(null);
+  const heightRef = useRef(0);
+  const [near, setNear] = useState(true);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      // Measured while the rows are still mounted, just before they go.
+      if (!entry.isIntersecting) heightRef.current = el.offsetHeight;
+      setNear(entry.isIntersecting);
+    }, { rootMargin: NEAR_SCREEN_MARGIN });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={ref} className="tx-group" style={near ? undefined : { height: heightRef.current }}>
+      {near ? children : null}
+    </div>
+  );
+}
+
 export default function Transactions() {
   const { transactions, deleteTransaction, accounts, categories, payees } = useData();
   const [searchQuery, setSearchQuery] = useState('');
@@ -254,7 +286,7 @@ export default function Transactions() {
           </div>
         ) : (
           groupedTransactions.map(group => (
-            <div key={group.dateString} className="tx-group">
+            <TxGroup key={group.dateString}>
               <h3 className="tx-date-header">{formatDateHeader(group.dateString)}</h3>
 
               <div className="tx-group-items">
@@ -333,7 +365,7 @@ export default function Transactions() {
                   );
                 })}
               </div>
-            </div>
+            </TxGroup>
           ))
         )}
         {hasMore && <div ref={loadMoreRef} className="tx-load-more" aria-hidden="true" />}
