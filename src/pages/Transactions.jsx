@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, Suspense } from 'react';
+import { useState, useMemo, useEffect, useRef, Suspense } from 'react';
 import CurrencyModeToggle from '../components/CurrencyModeToggle';
 import { useBaseMoney } from '../hooks/useBaseMoney';
 import { lazyWithReload } from '../utils/staleChunk';
@@ -37,6 +37,8 @@ import UnifiedDropdown from '../components/UnifiedDropdown';
 import UnifiedCalendar from '../components/UnifiedCalendar';
 import FilterModal from '../components/FilterModal';
 import { usePageSettings, useAppearanceSettings } from '../context/SettingsContext';
+
+const ROW_BATCH = 60;
 
 export default function Transactions() {
   const { transactions, deleteTransaction, accounts, categories, payees } = useData();
@@ -130,13 +132,33 @@ export default function Transactions() {
       result = result.filter(tx => money.passesAmount(tx, filterState));
     }
 
-    return result;
+    // Newest first, so the first batch rendered is the most recent. Some
+    // in-place updates leave the list in insertion order.
+    return result.sort((a, b) => new Date(b.date) - new Date(a.date));
   }, [transactions, selectedPeriod, searchQuery, filterState, customRange, money]);
+
+  // Rows are rendered a batch at a time, more as the end comes into view.
+  // Rendering every transaction in the period at once (all of them, on "All
+  // Time") was what made this page slow to open and, on iPhone, run out of
+  // memory. A new filter or search starts again from the first batch.
+  const [visibleCount, setVisibleCount] = useState(ROW_BATCH);
+  useEffect(() => { setVisibleCount(ROW_BATCH); }, [selectedPeriod, searchQuery, filterState, customRange]);
+  const hasMore = filteredTransactions.length > visibleCount;
+  const loadMoreRef = useRef(null);
+  useEffect(() => {
+    const el = loadMoreRef.current;
+    if (!el || !hasMore || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some(e => e.isIntersecting)) setVisibleCount(c => c + ROW_BATCH);
+    }, { rootMargin: '800px 0px' });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, visibleCount]);
 
   // Grouping Logic
   const groupedTransactions = useMemo(() => {
     const groups = {};
-    filteredTransactions.forEach(tx => {
+    filteredTransactions.slice(0, visibleCount).forEach(tx => {
       const d = parseISO(tx.date);
       const key = format(d, 'yyyy-MM-dd');
       if (!groups[key]) groups[key] = [];
@@ -147,7 +169,7 @@ export default function Transactions() {
       dateString: key,
       transactions: groups[key]
     }));
-  }, [filteredTransactions]);
+  }, [filteredTransactions, visibleCount]);
 
   const formatDateHeader = (dateStr) => {
     const d = parseISO(dateStr);
@@ -314,6 +336,7 @@ export default function Transactions() {
             </div>
           ))
         )}
+        {hasMore && <div ref={loadMoreRef} className="tx-load-more" aria-hidden="true" />}
       </div>
 
         <ErrorBoundary fallback={<div>Something went wrong loading the form.</div>}>
