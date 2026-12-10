@@ -14,6 +14,9 @@
  *    - Also matched against the ids in each parent's `repayments[]` ledger, so a
  *      repayment whose flags were stripped (editing one through the transaction
  *      form used to do exactly that) is still wiped from income.
+ * 3. Split Transactions (splits[] non-empty, not a transfer):
+ *    - Reported as one item per split, under that split's category, payee and
+ *      account, instead of as a single "Split" item.
  */
 
 export function getEffectiveReportingItems(transactions = []) {
@@ -84,8 +87,27 @@ export function getEffectiveReportingItems(transactions = []) {
           });
         }
       }
+    } else if (Array.isArray(tx.splits) && tx.splits.length > 0 && tx.type !== 2) {
+      // 3. Split transactions: one item per split, carrying that split's own
+      //    category, payee, account and amount. The parent itself is stored as
+      //    category "Split" / payee "Split", so passing it through showed every
+      //    split purchase as a single "Split" slice in charts and stats.
+      const sign = (tx.amount || 0) < 0 || ((tx.amount || 0) === 0 && tx.type === 0) ? -1 : 1;
+      tx.splits.forEach((split, index) => {
+        result.push({
+          ...tx,
+          id: `${tx.id}_split_${split.id ?? index}`,
+          amount: sign * Math.abs(Number(split.amount) || 0),
+          category: split.category || 'Uncategorized',
+          payee: split.payee || 'Unspecified',
+          account: split.account || tx.account,
+          splits: [],
+          parentTxId: tx.id,
+          isSplitChild: true
+        });
+      });
     } else {
-      // 3. Regular non-shared transactions pass through intact
+      // 4. Regular non-shared transactions pass through intact
       result.push(tx);
     }
   }
