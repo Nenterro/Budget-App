@@ -59,6 +59,11 @@ export default class PocketBase {
       },
       async getFullList({ filter } = {}) {
         SERVER.log.push(['getFullList', name, filter]);
+        if (SERVER.failPulls) {
+          const e = new Error('Failed to fetch');
+          e.status = 0;
+          throw e;
+        }
         let items = [...store.values()];
         const m = filter && filter.match(/users = "([^"]+)"/);
         if (m) items = items.filter(r => r.users === m[1]);

@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { Shield, AlertTriangle } from 'lucide-react';
 import * as db from '../store/db';
-import { pb, syncAll, syncSettings, setupRealtimeSync, connectPocketBase, startAutoSync, onSyncStateChange } from '../store/sync';
+import { pb, syncAll, syncSettings, setupRealtimeSync, connectPocketBase, startAutoSync, onSyncStateChange, getSyncDataVersion } from '../store/sync';
 import { isUnlocked, tryRestoreSession, deriveKey, verifyPinWithData, hasCachedPin } from '../utils/crypto';
 import PinPad from '../components/PinPad';
 import { useSecuritySettings, useSettingsMaintenance } from './SettingsContext';
@@ -23,26 +23,39 @@ export function DataProvider({ children }) {
   const [rateReloadKey, setRateReloadKey] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
 
+  // The sync data version this state was last read at; see reloadIfSyncChanged.
+  const loadedVersionRef = useRef(-1);
+
+  // All five stores are read first and set together, so a reload is one render
+  // of the app rather than five: each set used to land after its own await and
+  // re-render every page, chart and widget in between.
   const loadData = useCallback(async () => {
     try {
-      const txs = await db.getTransactions();
+      loadedVersionRef.current = getSyncDataVersion();
+      const [txs, accts, cats, pys, bdgts] = await Promise.all([
+        db.getTransactions(),
+        db.getItems(db.accountsStore),
+        db.getItems(db.categoriesStore),
+        db.getItems(db.payeesStore),
+        db.getItems(db.budgetsStore)
+      ]);
       setTransactions(txs);
-      
-      let accts = await db.getItems(db.accountsStore);
       setAccounts(accts);
-
-      let cats = await db.getItems(db.categoriesStore);
       setCategories(cats);
-
-      let pys = await db.getItems(db.payeesStore);
       setPayees(pys);
-
-      let bdgts = await db.getItems(db.budgetsStore);
       setBudgets(bdgts);
     } catch (err) {
       console.error("Failed to load local database:", err);
     }
   }, []);
+
+  // Most syncs change nothing. Reloading after each one anyway replaced every
+  // array in state, so every page recomputed its charts every 45 seconds and
+  // on each return to the app, whatever was on screen at the time.
+  const reloadIfSyncChanged = useCallback(() => {
+    if (getSyncDataVersion() !== loadedVersionRef.current) return loadData();
+    return undefined;
+  }, [loadData]);
 
   const [unlocked, setUnlocked] = useState(false);
   const [needsPin, setNeedsPin] = useState(false);
@@ -301,8 +314,8 @@ export function DataProvider({ children }) {
   // one device turn up on another that was simply sitting there.
   useEffect(() => {
     if (!authUserId) return undefined;
-    return startAutoSync({ onSynced: () => loadData() });
-  }, [authUserId, loadData]);
+    return startAutoSync({ onSynced: () => reloadIfSyncChanged() });
+  }, [authUserId, reloadIfSyncChanged]);
 
   // Local writes are already reflected in state optimistically, so a mutation
   // should not block the caller on a network round trip. Sync runs in the
@@ -327,13 +340,13 @@ export function DataProvider({ children }) {
   const syncInBackground = useCallback(() => {
     if (!pb.authStore.isValid) return; // guest / signed out: nothing to push
     syncAll()
-      .then(() => loadData())
+      .then(() => reloadIfSyncChanged())
       .then(() => setSyncStatus((prev) => ({ ...prev, mode: 'synced', lastSyncAt: Date.now(), error: null })))
       .catch((err) => {
         console.warn('Background sync failed:', err);
         setSyncStatus((prev) => ({ ...prev, error: err.message }));
       });
-  }, [loadData]);
+  }, [reloadIfSyncChanged]);
 
 
   const addTransaction = async (tx) => {

@@ -1,5 +1,5 @@
 import * as db from '../src/store/db.js';
-import { pb, syncAll } from '../src/store/sync.js';
+import { pb, syncAll, getSyncDataVersion } from '../src/store/sync.js';
 import { SERVER } from './mocks/pocketbase.js';
 
 let failed = 0;
@@ -66,6 +66,39 @@ check('gone locally', !(await localTxIds()).includes(createdId));
 await db.transactionsStore.clear();
 await syncAll();
 check('stays gone on another device', !(await localTxIds()).includes(createdId));
+
+console.log('\n--- A failed pull must not wipe local data ---');
+{
+  const before = await localTxIds();
+  check('there is synced data to lose', before.length >= 5, JSON.stringify(before));
+  SERVER.failPulls = true;
+  await syncAll();
+  SERVER.failPulls = false;
+  const kept = await localTxIds();
+  check('every local transaction survives a failed pull', before.every(id => kept.includes(id)),
+        `lost: ${before.filter(id => !kept.includes(id))}`);
+}
+
+console.log('\n--- A sync that changes nothing reports no change ---');
+{
+  await syncAll();
+  const v = getSyncDataVersion();
+  await syncAll();
+  check('data version unchanged by a no-op sync', getSyncDataVersion() === v);
+  const id = db.generateId();
+  await db.saveTransaction({ id, amount: -1, category: 'X', payee: 'Y', date: '2026-08-03T00:00:00.000Z', account: 'Cash' });
+  await syncAll();
+  const pushed = (await localTxIds()).find(t => !SERVER.collections.transactions.has(t)) === undefined;
+  check('new record pushed', pushed);
+  SERVER.collections.transactions.get(id) && (SERVER.collections.transactions.get(id).amount = -2);
+  // Simulate another device's edit: newer server timestamp.
+  const rec = SERVER.collections.transactions.get(id);
+  rec.updated = new Date(Date.UTC(2027, 0, 1)).toISOString();
+  const v2 = getSyncDataVersion();
+  await syncAll();
+  check('a remote edit does bump the version', getSyncDataVersion() > v2);
+  check('and lands locally', (await db.transactionsStore.getItem(id)).amount === -2);
+}
 
 console.log(failed === 0 ? '\nALL SYNC CHECKS PASSED\n' : `\n${failed} CHECK(S) FAILED\n`);
 process.exit(failed === 0 ? 0 : 1);

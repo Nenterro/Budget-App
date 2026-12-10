@@ -24,6 +24,35 @@ const AutomationSettings = lazyWithReload(() => import('./pages/AutomationSettin
 const NotificationSettings = lazyWithReload(() => import('./pages/NotificationSettings'));
 const ClaudeChat = lazyWithReload(() => import('./pages/ClaudeChat'));
 
+// Every screen's code, fetched once the app is idle. The files are already in
+// the service worker's cache, but each one is still parsed the first time it
+// is opened, and the tap waited on that. Warming them in the background makes
+// the first visit to a page as quick as the second.
+const PAGE_LOADERS = [
+  () => import('./pages/Graphs'),
+  () => import('./pages/Stats'),
+  () => import('./pages/Budgets'),
+  () => import('./pages/Settings'),
+  () => import('./pages/ManageData'),
+];
+
+function usePreloadPages() {
+  useEffect(() => {
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500));
+    const cancel = window.cancelIdleCallback || clearTimeout;
+    let index = 0;
+    let handle;
+    // One at a time, each in its own idle slot, so warming never competes
+    // with a tap.
+    const next = () => {
+      if (index >= PAGE_LOADERS.length) return;
+      PAGE_LOADERS[index++]().catch(() => {}).finally(() => { handle = idle(next); });
+    };
+    handle = idle(next);
+    return () => cancel(handle);
+  }, []);
+}
+
 function RouteFallback() {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '80px 0' }}>
@@ -86,6 +115,7 @@ function ThemeInit({ children }) {
 }
 
 export default function App() {
+  usePreloadPages();
   return (
     <ThemeInit>
       <BrowserRouter>

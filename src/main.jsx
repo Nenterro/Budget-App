@@ -38,7 +38,7 @@ class ErrorBoundary extends React.Component {
       // A way out that does not involve force-quitting the app. Reloading is
       // what cures a stale-build failure, and it is harmless for anything else.
       return (
-        <div style={{ padding: 20, color: 'red', background: '#fff' }}>
+        <div style={{ padding: 20, color: '#fca5a5', background: '#09090b', minHeight: '100vh', boxSizing: 'border-box', overflow: 'auto' }}>
           <h1>App Crashed!</h1>
           <button
             type="button"

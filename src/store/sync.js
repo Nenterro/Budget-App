@@ -12,6 +12,19 @@ export const PB_URLS = [
 
 export const pb = new PocketBase(PB_URLS[0]);
 
+// The SDK puts no time limit on a request. On a weak connection a sync could
+// then hang for minutes, holding up every sync queued behind it, where being
+// offline fails at once. A request that has not answered in this long is
+// abandoned and the next pass tries again.
+const REQUEST_TIMEOUT_MS = 30_000;
+if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout && AbortSignal.any) {
+  pb.beforeSend = (url, options) => {
+    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    options.signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+    return { url, options };
+  };
+}
+
 export async function checkUrl(url) {
   try {
     const controller = new AbortController();
@@ -479,15 +492,32 @@ async function syncDataStore(store, collectionName) {
       fetchOptions.filter = `users = "${usersId}"`;
     }
 
-    let remoteItems;
+    // A failed pull used to be treated as an empty server: PHASE 3 then
+    // deleted every synced local record of this collection, and the next good
+    // pull downloaded and decrypted all of it again. On a flaky connection
+    // that made data vanish and reappear. Now a failed pull skips PHASE 3 and
+    // is reported; pushing still goes ahead.
+    let remoteItems = [];
+    let pullError = null;
     try {
       remoteItems = await pb.collection(collectionName).getFullList(fetchOptions);
     } catch (e) {
       console.warn(`Failed to fetch remote ${collectionName}:`, e);
-      remoteItems = [];
+      pullError = e;
     }
 
+    // One pass over the local store instead of a read per remote record.
+    const localById = new Map();
+    await store.iterate((value, key) => { localById.set(key, value); });
+
     for (const remote of remoteItems) {
+      const local = localById.get(remote.id);
+      // Decrypting is the expensive part of a pull, and nearly every record is
+      // unchanged since the last one, so check freshness before decrypting.
+      if (local && !(new Date(remote.updated) > new Date(local.updatedAt || 0))) continue;
+      // Local has unsaved changes — skip overwriting, we'll push these next
+      if (local && local.pendingSync) continue;
+
       let finalRemote = null;
 
       if (remote.encrypted_payload) {
@@ -506,16 +536,9 @@ async function syncDataStore(store, collectionName) {
 
       if (!finalRemote) continue;
 
-      const local = await store.getItem(remote.id);
-      if (!local || new Date(remote.updated) > new Date(local.updatedAt || 0)) {
-        // Only overwrite if remote is newer or local doesn't exist
-        if (local && local.pendingSync) {
-          // Local has unsaved changes — skip overwriting, we'll push these next
-          continue;
-        }
-        const merged = { ...finalRemote, pendingSync: false, updatedAt: remote.updated };
-        await store.setItem(remote.id, merged);
-      }
+      const merged = { ...finalRemote, pendingSync: false, updatedAt: remote.updated };
+      await store.setItem(remote.id, merged);
+      dataVersion++;
     }
 
     // ── PHASE 2: Push local pending items ──
@@ -586,6 +609,7 @@ async function syncDataStore(store, collectionName) {
 
           if (created.id !== item.id) {
             const oldId = item.id;
+            dataVersion++;
             await store.removeItem(oldId);
             item.id = created.id;
 
@@ -627,6 +651,7 @@ async function syncDataStore(store, collectionName) {
     // longer pendingSync, so without excluding them this step deleted the very
     // transaction that had just been saved — which is why a new transaction
     // vanished until the next refresh pulled it back down.
+    if (pullError) throw pullError;
     const remoteIds = new Set(remoteItems.map(r => r.id));
     const staleKeys = [];
     await store.iterate((value, key) => {
@@ -640,10 +665,21 @@ async function syncDataStore(store, collectionName) {
     // is settled before callers reload from it.
     for (const key of staleKeys) {
       await store.removeItem(key);
+      dataVersion++;
     }
   } catch (error) {
     console.error(`Sync Error [${collectionName}]:`, error);
+    // Rethrown so runSyncAll reports it instead of claiming "synced".
+    throw error;
   }
+}
+
+// Bumped whenever a sync changes what is stored locally. A pass that changed
+// nothing (most of them) lets the app skip reloading every store and
+// re-rendering every chart.
+let dataVersion = 0;
+export function getSyncDataVersion() {
+  return dataVersion;
 }
 
 // ─── Public API ───
@@ -668,9 +704,13 @@ export async function syncSettings() {
 let syncInFlight = null;
 let syncQueued = false;
 
-export function syncAll() {
+// `coalesce`: a pass already running is good enough. Automatic triggers use it
+// so that returning to the app, which fires both "visible" and "focus", costs
+// one pass rather than two back to back. Saves still queue a follow-up, since
+// their change may have missed the running pass's push.
+export function syncAll({ coalesce = false } = {}) {
   if (syncInFlight) {
-    syncQueued = true;
+    if (!coalesce) syncQueued = true;
     return syncInFlight;
   }
   syncInFlight = (async () => {
@@ -737,8 +777,11 @@ async function runSyncAll() {
 // These triggers are what actually make "change it here, see it there" work:
 // coming back to the app, regaining focus, regaining network, and a slow poll
 // while the app is on screen.
+const AUTO_SYNC_MIN_GAP_MS = 2_000;
+
 export function startAutoSync({ intervalMs = 45000, onSynced } = {}) {
   let stopped = false;
+  let lastQuietRunAt = 0;
 
   const run = async (trigger) => {
     if (stopped) return;
@@ -753,9 +796,17 @@ export function startAutoSync({ intervalMs = 45000, onSynced } = {}) {
     // catches up the moment it comes back.
     if (trigger === 'interval' && typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
 
+    // Coming back to the app fires "visible" and "focus" together. One pass
+    // covers both; a login, a token refresh or regaining network always runs.
+    const quiet = trigger === 'interval' || trigger === 'visible' || trigger === 'focus';
+    if (quiet) {
+      if (Date.now() - lastQuietRunAt < AUTO_SYNC_MIN_GAP_MS) return;
+      lastQuietRunAt = Date.now();
+    }
+
     setSyncState({ lastTrigger: trigger });
     try {
-      await syncAll();
+      await syncAll({ coalesce: true });
       if (!stopped && onSynced) await onSynced(trigger);
     } catch (err) {
       if (!stopped) setSyncState({ mode: 'error', lastError: err?.message || String(err) });

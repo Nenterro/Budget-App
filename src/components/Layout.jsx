@@ -13,6 +13,7 @@ import MoreMenuModal from './MoreMenuModal';
 import SessionAlert from './SessionAlert';
 import PwaInstallBanner from './PwaInstallPrompt';
 import PullToRefresh from './PullToRefresh';
+import PageErrorBoundary from './PageErrorBoundary';
 import './Layout.css';
 
 const NAV_ITEMS = [
@@ -181,6 +182,10 @@ export default function Layout() {
     const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 2000));
     const cancel = window.cancelIdleCallback || clearTimeout;
     const handle = idle(() => {
+      // The two modals the shell opens, so the first tap on Add or the inbox
+      // does not wait on their code being fetched and parsed.
+      import('./AddTransactionModal').catch(() => {});
+      import('./InboxReviewModal').catch(() => {});
       import('../pages/ClaudeChat').catch(() => {});
       Promise.all([import('../utils/claudeApi'), import('../utils/claudeCache')])
         .then(([api, cache]) => {
@@ -220,7 +225,9 @@ export default function Layout() {
             <InboxBanner count={inboxCount} onOpen={() => setIsInboxOpen(true)} />
           )}
           <div key={location.pathname} className="page-transition-wrapper">
-            <Outlet />
+            <PageErrorBoundary>
+              <Outlet />
+            </PageErrorBoundary>
           </div>
         </main>
         {!location.pathname.startsWith('/settings') && (
