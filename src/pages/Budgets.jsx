@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import CurrencyModeToggle from '../components/CurrencyModeToggle';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useData } from '../context/DataContext';
@@ -6,14 +6,14 @@ import { useAppearanceSettings, useIncomeRuleSettings } from '../context/Setting
 import { isRuleManaged } from '../utils/incomeRules';
 import { formatCurrency, getCurrencySymbol, formatAmountInput } from '../utils/format';
 import { calculateBudgets, calculateTotalBalance } from '../utils/budget';
-import { ChevronLeft, ChevronRight, X, AlertCircle, Plus, Repeat, Target, Edit2, Trash2, Home } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X, AlertCircle, Plus, Repeat, PieChart, Edit2, Trash2, Home } from 'lucide-react';
 import { addMonths, subMonths, format, endOfMonth, parseISO, eachDayOfInterval, getDay } from 'date-fns';
 import { generateId } from '../store/db';
 import UnifiedDropdown from '../components/UnifiedDropdown';
-import ManageGoalsModal from '../components/ManageGoalsModal';
+import IncomeRulesModal from '../components/IncomeRulesModal';
 import EditBudgetModal from '../components/EditBudgetModal';
 import ModalWrapper from '../components/ModalWrapper';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import './Budgets.css';
 
 export default function Budgets() {
@@ -28,7 +28,15 @@ export default function Budgets() {
   
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
   const [isEditBudgetModalOpen, setIsEditBudgetModalOpen] = useState(false);
-  const [isGoalsModalOpen, setIsGoalsModalOpen] = useState(false);
+  // The old Settings > Income Rules address redirects here with
+  // { openIncomeRules: true }, so links to it open the modal.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [isIncomeRulesOpen, setIsIncomeRulesOpen] = useState(() => !!location.state?.openIncomeRules);
+  useEffect(() => {
+    // Drop the flag so a reload or a return to this page doesn't reopen it.
+    if (location.state?.openIncomeRules) navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, navigate]);
   const [editingCategory, setEditingCategory] = useState('');
   const [editAmount, setEditAmount] = useState('');
 
@@ -169,8 +177,9 @@ export default function Budgets() {
           <CurrencyModeToggle />
           <button 
             className="icon-btn"
-            onClick={() => setIsGoalsModalOpen(true)}
-            title="Manage Goals" 
+            onClick={() => setIsIncomeRulesOpen(true)}
+            title="Income Rules"
+            aria-label="Income Rules" 
             style={{ 
               background: 'rgba(255, 255, 255, 0.05)', 
               border: '1px solid var(--border-color)',
@@ -195,7 +204,7 @@ export default function Budgets() {
               e.currentTarget.style.color = 'var(--text-secondary)';
             }}
           >
-            <Target size={20} />
+            <PieChart size={20} />
           </button>
 
           <div className="month-selector" style={{ marginBottom: 0, flex: 1, minWidth: '180px', maxWidth: '250px', background: 'rgba(255, 255, 255, 0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
@@ -293,23 +302,6 @@ export default function Budgets() {
                       <span>{cat.rollover ? 'ON' : 'OFF'}</span>
                     </button>
                   </div>
-                  
-                  {cat.target > 0 && (
-                    <div style={{ marginTop: '2px', width: '100%', maxWidth: '250px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '11px', color: 'var(--text-muted)', marginBottom: '4px' }}>
-                        <span>Target: {getCurrencySymbol(baseCurrency)}{formatCurrency(cat.target, true)}</span>
-                        <span>{Math.round((cat.assigned / cat.target) * 100)}%</span>
-                      </div>
-                      <div style={{ width: '100%', height: '6px', background: 'rgba(255,255,255,0.15)', borderRadius: '3px', overflow: 'hidden' }}>
-                        <div style={{ 
-                          height: '100%', 
-                          width: `${Math.min(100, (cat.assigned / cat.target) * 100)}%`, 
-                          background: cat.assigned >= cat.target ? '#10b981' : 'var(--accent-color)',
-                          borderRadius: '3px'
-                        }} />
-                      </div>
-                    </div>
-                  )}
                 </div>
                 
                 <div className="budget-row-meta">
@@ -453,8 +445,8 @@ export default function Budgets() {
           from inside an AnimatePresence — without this they would vanish
           instantly while every other modal fades out. */}
       <AnimatePresence>
-        {isGoalsModalOpen && (
-          <ManageGoalsModal isOpen onClose={() => setIsGoalsModalOpen(false)} budgetData={budgetData} />
+        {isIncomeRulesOpen && (
+          <IncomeRulesModal onClose={() => setIsIncomeRulesOpen(false)} />
         )}
       </AnimatePresence>
 

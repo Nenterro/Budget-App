@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, Suspense } from 'react';
 import { lazyWithReload } from './utils/staleChunk';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
 import Transactions from './pages/Transactions';
@@ -21,7 +21,6 @@ const AppearanceSettings = lazyWithReload(() => import('./pages/AppearanceSettin
 const CurrencySettings = lazyWithReload(() => import('./pages/CurrencySettings'));
 const SecuritySettings = lazyWithReload(() => import('./pages/SecuritySettings'));
 const AutomationSettings = lazyWithReload(() => import('./pages/AutomationSettings'));
-const IncomeRuleSettings = lazyWithReload(() => import('./pages/IncomeRuleSettings'));
 const NotificationSettings = lazyWithReload(() => import('./pages/NotificationSettings'));
 const ClaudeChat = lazyWithReload(() => import('./pages/ClaudeChat'));
 
@@ -142,7 +141,9 @@ export default function App() {
             <Route path="settings/currency" element={<CurrencySettings />} />
             <Route path="settings/security" element={<SecuritySettings />} />
             <Route path="settings/automation" element={<AutomationSettings />} />
-            <Route path="settings/income-rules" element={<IncomeRuleSettings />} />
+            {/* Income Rules moved to a modal on the Budgets page. The old
+                address stays so it doesn't fall through to settings/:type. */}
+            <Route path="settings/income-rules" element={<Navigate to="/budgets" replace state={{ openIncomeRules: true }} />} />
             <Route path="settings/notifications" element={<NotificationSettings />} />
           </Route>
         </Routes>

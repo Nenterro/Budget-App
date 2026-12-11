@@ -707,7 +707,7 @@ body {
   line-height: 1.45;
 }
 
-/* Header badge for modals that lead with an icon (Manage Goals, and anywhere
+/* Header badge for modals that lead with an icon (Income Rules, and anywhere
    else the title needs a glyph). Sized to sit level with the close button. */
 .modal-header-icon {
   width: 36px;
