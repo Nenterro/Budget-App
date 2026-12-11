@@ -9,6 +9,7 @@ const AddTransactionModal = lazyWithReload(() => import('./AddTransactionModal')
 // Same reasoning: most sessions never open the review queue.
 const InboxReviewModal = lazyWithReload(() => import('./InboxReviewModal'));
 import { useInboxDrafts } from '../hooks/useInboxDrafts';
+import useIncomeRuleRunner from '../hooks/useIncomeRuleRunner';
 import MoreMenuModal from './MoreMenuModal';
 import SessionAlert from './SessionAlert';
 import PwaInstallBanner from './PwaInstallPrompt';
@@ -174,6 +175,8 @@ export default function Layout() {
   const [isInboxOpen, setIsInboxOpen] = useState(false);
 
   const { drafts, refresh: refreshInbox, count: inboxCount } = useInboxDrafts();
+  // Budgets set by income rules follow new income while the app is open.
+  useIncomeRuleRunner();
 
   // Once the app is idle, fetch the Claude page's code and conversation list
   // so opening it is instant. Loaded on demand here, so the shell's own

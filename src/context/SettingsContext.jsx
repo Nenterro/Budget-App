@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import * as db from '../store/db';
 import { syncAll } from '../store/sync';
+import { DEFAULT_INCOME_RULES, normaliseIncomeRules } from '../utils/incomeRules';
 
 const SettingsContext = createContext(null);
 
@@ -43,7 +44,10 @@ const DEFAULT_SETTINGS = {
     // Counterparty names that mean "me", used to spot a transfer between two
     // of your own accounts.
     selfLabels: []
-  }
+  },
+  // Budgets that set themselves from the month's income; see
+  // src/utils/incomeRules.js. Off until the user sets it up.
+  incomeRules: { ...DEFAULT_INCOME_RULES }
 };
 
 const serializeFilters = (filters) => ({
@@ -95,7 +99,8 @@ export function SettingsProvider({ children }) {
           transactions: { ...DEFAULT_SETTINGS.transactions, ...config.transactions, filters: deserializeFilters(config.transactions?.filters) },
           appearance: { ...DEFAULT_SETTINGS.appearance, ...config.appearance },
           security: { ...DEFAULT_SETTINGS.security, ...config.security },
-          automation: { ...DEFAULT_SETTINGS.automation, ...config.automation }
+          automation: { ...DEFAULT_SETTINGS.automation, ...config.automation },
+          incomeRules: normaliseIncomeRules(config.incomeRules)
         });
       }
     } catch (err) {
@@ -121,7 +126,8 @@ export function SettingsProvider({ children }) {
         transactions: { ...newSettings.transactions, filters: serializeFilters(newSettings.transactions.filters) },
         appearance: { ...newSettings.appearance },
         security: { ...newSettings.security },
-        automation: { ...newSettings.automation }
+        automation: { ...newSettings.automation },
+        incomeRules: normaliseIncomeRules(newSettings.incomeRules)
       };
 
       const existingRecord = await db.settingsStore.getItem('appsettings1234');
@@ -169,6 +175,28 @@ export function SettingsProvider({ children }) {
           filters: { ...pageSettings.filters, [key]: updated }
         };
         changed = true;
+      }
+
+      // Income rules name categories and payees too.
+      if (refKind === 'category' || refKind === 'payee') {
+        const rules = normaliseIncomeRules(current.incomeRules);
+        const swap = (v) => (v === oldName ? newName : v);
+        const renamed = refKind === 'category'
+          ? {
+              ...rules,
+              incomeCategories: rules.incomeCategories.map(swap),
+              fixed: rules.fixed.map(f => ({ ...f, category: swap(f.category) })),
+              percent: rules.percent.map(p => ({ ...p, category: swap(p.category) }))
+            }
+          : {
+              ...rules,
+              excludedPayees: rules.excludedPayees.map(swap),
+              fixed: rules.fixed.map(f => ({ ...f, payee: f.payee ? swap(f.payee) : f.payee }))
+            };
+        if (JSON.stringify(renamed) !== JSON.stringify(rules)) {
+          next.incomeRules = renamed;
+          changed = true;
+        }
       }
 
       return changed ? next : current;
@@ -308,6 +336,22 @@ export const useAutomationSettings = () => {
   };
 
   return { automationRules, setAutomationRules };
+};
+
+export const useIncomeRuleSettings = () => {
+  const context = useContext(SettingsContext);
+  if (!context) throw new Error("useIncomeRuleSettings must be used within SettingsProvider");
+
+  const { getPageSettings, setPageSettings } = context;
+  const incomeRules = normaliseIncomeRules(getPageSettings('incomeRules'));
+
+  // Value or updater, merged against the newest stored rules.
+  const setIncomeRules = (update) => setPageSettings('incomeRules', (cur) => {
+    const current = normaliseIncomeRules(cur);
+    return normaliseIncomeRules(typeof update === 'function' ? update(current) : update);
+  });
+
+  return { incomeRules, setIncomeRules };
 };
 
 export const useSecuritySettings = () => {

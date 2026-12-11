@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Tag, Wallet, User, Paintbrush, Globe, Database, ChevronRight, Cloud, Upload, Download, LogOut, ArrowLeft, Lock, Smartphone, Wand2, Bell } from 'lucide-react';
+import { Tag, Wallet, User, Paintbrush, Globe, Database, ChevronRight, Cloud, Upload, Download, LogOut, ArrowLeft, Lock, Smartphone, Wand2, Bell, PieChart } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { importData, exportData } from '../store/db';
 import { syncAll } from '../store/sync';
@@ -72,6 +72,7 @@ export default function Settings() {
         { label: "Categories", icon: Tag, path: "/settings/categories" },
         { label: "Accounts", icon: Wallet, path: "/settings/accounts" },
         { label: "Payees", icon: User, path: "/settings/payees" },
+        { label: "Income Rules", icon: PieChart, path: "/settings/income-rules" },
       ]
     },
     {

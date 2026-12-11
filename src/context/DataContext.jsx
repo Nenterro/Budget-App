@@ -22,6 +22,11 @@ export function DataProvider({ children }) {
   // Bumped to make App reload rates now (the settings page's refresh button).
   const [rateReloadKey, setRateReloadKey] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  // True once state holds this session's readable, synced data: after the
+  // post-unlock (or unencrypted) sync and reload, never while locked. Code
+  // that WRITES from computed data waits for it — before then transactions
+  // may be empty or stale, and budgets set from them would be wrong.
+  const [dataReady, setDataReady] = useState(false);
 
   // The sync data version this state was last read at; see reloadIfSyncChanged.
   const loadedVersionRef = useRef(-1);
@@ -137,6 +142,7 @@ export function DataProvider({ children }) {
 
         await syncAll();
         await loadData();
+        setDataReady(true);
         setOnboardingStep(0);
       } catch (err) {
         console.error(err);
@@ -209,12 +215,15 @@ export function DataProvider({ children }) {
       setIsLoading(false);
 
       const activeUrl = await connectPocketBase();
+      // No server reachable: data stays not-ready, since what is on this
+      // device may be missing income another device already synced.
       if (!activeUrl) return;
       // Guest sessions are local by design; anything else means the session did
       // not carry into this context and data will not leave the device. Either
       // way the sync engine reports it.
       if (!pb.authStore.isValid) {
         await syncAll();
+        if (isMounted) setDataReady(true);
         return;
       }
 
@@ -281,6 +290,7 @@ export function DataProvider({ children }) {
           if (reloadSettings) await reloadSettings();
           await loadData();
           await repairOrphanedShareLinks();
+          if (isMounted) setDataReady(true);
           subscribe();
         } else if (isMounted) {
           // No cached PIN — prompt user
@@ -291,11 +301,13 @@ export function DataProvider({ children }) {
         await syncAll();
         await loadData();
         await repairOrphanedShareLinks();
+        if (isMounted) setDataReady(true);
         subscribe();
       }
     }
 
     setSecurityResolved(false);
+    setDataReady(false);
     // An unhandled rejection in here used to abandon the rest of startup
     // silently: no sync, no realtime, no explanation.
     init().catch(err => console.error('Startup sync failed:', err));
@@ -575,6 +587,7 @@ export function DataProvider({ children }) {
       await syncAll();
       if (reloadSettings) await reloadSettings();
       await loadData();
+      setDataReady(true);
       await subscribeRealtime();
     }
   };
@@ -601,7 +614,7 @@ export function DataProvider({ children }) {
 
   return (
     <DataContext.Provider value={{ 
-      transactions, accounts, categories, payees, budgets, exchangeRates, setExchangeRates, exchangeRateInfo, setExchangeRateInfo, rateReloadKey, setRateReloadKey, isLoading, loadData,
+      transactions, accounts, categories, payees, budgets, exchangeRates, setExchangeRates, exchangeRateInfo, setExchangeRateInfo, rateReloadKey, setRateReloadKey, isLoading, dataReady, loadData,
       syncStatus,
       addTransaction, updateTransaction, deleteTransaction, saveTransactionsBatch,
       countReferences,

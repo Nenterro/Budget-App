@@ -21,6 +21,7 @@ const AppearanceSettings = lazyWithReload(() => import('./pages/AppearanceSettin
 const CurrencySettings = lazyWithReload(() => import('./pages/CurrencySettings'));
 const SecuritySettings = lazyWithReload(() => import('./pages/SecuritySettings'));
 const AutomationSettings = lazyWithReload(() => import('./pages/AutomationSettings'));
+const IncomeRuleSettings = lazyWithReload(() => import('./pages/IncomeRuleSettings'));
 const NotificationSettings = lazyWithReload(() => import('./pages/NotificationSettings'));
 const ClaudeChat = lazyWithReload(() => import('./pages/ClaudeChat'));
 
@@ -141,6 +142,7 @@ export default function App() {
             <Route path="settings/currency" element={<CurrencySettings />} />
             <Route path="settings/security" element={<SecuritySettings />} />
             <Route path="settings/automation" element={<AutomationSettings />} />
+            <Route path="settings/income-rules" element={<IncomeRuleSettings />} />
             <Route path="settings/notifications" element={<NotificationSettings />} />
           </Route>
         </Routes>
