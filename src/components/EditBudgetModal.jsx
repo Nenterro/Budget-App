@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useData } from '../context/DataContext';
-import { useAppearanceSettings } from '../context/SettingsContext';
+import { useAppearanceSettings, useIncomeRuleSettings } from '../context/SettingsContext';
+import { isRuleManaged } from '../utils/incomeRules';
 import { formatCurrency, getCurrencySymbol, formatAmountInput } from '../utils/format';
 import { X, ArrowRightLeft } from 'lucide-react';
 import UnifiedDropdown from './UnifiedDropdown';
@@ -9,6 +10,7 @@ import ModalWrapper from './ModalWrapper';
 export default function EditBudgetModal({ isOpen, onClose, categoryName, currentAmount, monthStr, budgetData, leftToBudget }) {
   const { budgets, saveBudget } = useData();
   const { baseCurrency } = useAppearanceSettings();
+  const { incomeRules } = useIncomeRuleSettings();
   
   const [moveAmount, setMoveAmount] = useState('');
   const [moveDirection, setMoveDirection] = useState('from'); // 'from' or 'to'
@@ -24,6 +26,26 @@ export default function EditBudgetModal({ isOpen, onClose, categoryName, current
   }, [isOpen, categoryName]);
 
   if (!isOpen) return null;
+
+  // Moving money into or out of a budget the income rules set makes it a
+  // manual amount for this month; see src/utils/incomeRules.js.
+  const withOverride = (record, existing) => (
+    isRuleManaged(incomeRules, record.category, record.month, existing)
+      ? { ...record, incomeRule: { manual: true } }
+      : record
+  );
+
+  const thisRecord = (budgets || []).find(b => b.category === categoryName && b.month === monthStr);
+  const ruleManaged = isRuleManaged(incomeRules, categoryName, monthStr, thisRecord);
+  const isOverride = ruleManaged && !!thisRecord?.incomeRule?.manual;
+
+  // Clearing the marker makes the rules treat the record as out of date, so
+  // they set it again within a moment.
+  const handleFollowRule = async () => {
+    if (!thisRecord) return;
+    await saveBudget({ ...thisRecord, incomeRule: null });
+    onClose();
+  };
 
   const handleMoveAmountChange = (e) => {
     const val = formatAmountInput(e.target.value);
@@ -81,7 +103,7 @@ export default function EditBudgetModal({ isOpen, onClose, categoryName, current
         rollover: existing ? existing.rollover : true
       };
       
-      await saveBudget(record);
+      await saveBudget(withOverride(record, existing));
       onClose();
       return;
     }
@@ -109,8 +131,8 @@ export default function EditBudgetModal({ isOpen, onClose, categoryName, current
     };
 
     // Save both
-    await saveBudget(sourceRecord);
-    await saveBudget(destRecord);
+    await saveBudget(withOverride(sourceRecord, existingSource));
+    await saveBudget(withOverride(destRecord, existingDest));
     onClose();
   };
 
@@ -138,6 +160,21 @@ export default function EditBudgetModal({ isOpen, onClose, categoryName, current
         </div>
         
         <div className="edit-budget-modal modal-body">
+
+          {ruleManaged && (
+            <div style={{ fontSize: '12.5px', lineHeight: 1.5, color: 'var(--text-secondary)', background: 'var(--surface-sunken)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '10px 12px', marginBottom: '16px' }}>
+              {isOverride ? (
+                <>
+                  You set this budget by hand this month, so your income rules leave it alone.{' '}
+                  <button type="button" onClick={handleFollowRule} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--accent-color)', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', fontSize: 'inherit' }}>
+                    Follow the rules again
+                  </button>
+                </>
+              ) : (
+                'Your income rules set this budget. Moving money here makes it a manual amount for this month, and the rules stop changing it.'
+              )}
+            </div>
+          )}
           
           <div style={{ marginBottom: '8px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px', justifyContent: 'center' }}>

@@ -1,0 +1,198 @@
+/* Income Rules page. Builds on the am-* section, row and button styles from
+   AutomationSettings.css, which this page imports itself. */
+
+.ir-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: none;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.ir-switch-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ir-switch-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ir-switch-detail {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.ir-switch {
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  flex-shrink: 0;
+  padding: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  background: rgba(255, 255, 255, 0.15);
+  transition: all 0.2s ease;
+}
+
+.ir-switch.on {
+  justify-content: flex-end;
+  background: var(--accent-color);
+}
+
+.ir-switch > span {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  display: block;
+}
+
+.ir-start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.ir-start-dropdown {
+  flex: 1;
+  min-width: 0;
+}
+
+.ir-add-dropdown {
+  width: 100%;
+}
+
+.ir-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ir-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-color);
+}
+
+.ir-rule-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ir-kind {
+  flex: 0 0 42%;
+  min-width: 0;
+}
+
+.ir-payee {
+  flex: 1;
+  min-width: 0;
+}
+
+.ir-currency {
+  flex: 0 0 88px;
+}
+
+.ir-number {
+  position: relative;
+  flex: 0 0 110px;
+  min-width: 0;
+}
+
+.ir-rule-line .ir-number {
+  flex: 1;
+}
+
+.ir-number input {
+  width: 100%;
+  background: var(--surface-input);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 10px 28px 10px 10px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.ir-number input:focus {
+  border-color: var(--accent-color);
+  background: var(--surface-hover);
+}
+
+.ir-suffix {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 13px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.ir-left {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.ir-left.over {
+  color: #ef4444;
+}
+
+.ir-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ir-preview-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ir-preview-row.sub {
+  padding-left: 12px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.ir-preview-row.total {
+  font-weight: 600;
+}
+
+.ir-preview-divider {
+  height: 1px;
+  background: var(--border-color);
+  margin: 4px 0;
+}
+
+@media (max-width: 560px) {
+  .ir-number input {
+    font-size: 16px;
+  }
+}

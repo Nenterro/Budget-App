@@ -2,7 +2,8 @@ import { useState, useMemo } from 'react';
 import CurrencyModeToggle from '../components/CurrencyModeToggle';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useData } from '../context/DataContext';
-import { useAppearanceSettings } from '../context/SettingsContext';
+import { useAppearanceSettings, useIncomeRuleSettings } from '../context/SettingsContext';
+import { isRuleManaged } from '../utils/incomeRules';
 import { formatCurrency, getCurrencySymbol, formatAmountInput } from '../utils/format';
 import { calculateBudgets, calculateTotalBalance } from '../utils/budget';
 import { ChevronLeft, ChevronRight, X, AlertCircle, Plus, Repeat, Target, Edit2, Trash2, Home } from 'lucide-react';
@@ -18,6 +19,7 @@ import './Budgets.css';
 export default function Budgets() {
   const { transactions, accounts, categories, budgets, saveBudget, saveCategory, exchangeRates } = useData();
   const { baseCurrency, displayMode } = useAppearanceSettings();
+  const { incomeRules } = useIncomeRuleSettings();
   
   const [currentDate, setCurrentDate] = useState(new Date());
   const [direction, setDirection] = useState(0);
@@ -77,10 +79,20 @@ export default function Budgets() {
     setIsEditBudgetModalOpen(true);
   };
 
+  const budgetRecordFor = (catName) => (budgets || []).find(b => b.category === catName && b.month === monthStr);
+
+  // A hand edit to a budget the income rules set becomes an override for this
+  // month, so the rules stop replacing it. See src/utils/incomeRules.js.
+  const withOverride = (record, existing) => (
+    isRuleManaged(incomeRules, record.category, record.month, existing)
+      ? { ...record, incomeRule: { manual: true } }
+      : record
+  );
+
   const handleDeleteAssignment = async (catName) => {
-    let existing = (budgets || []).find(b => b.category === catName && b.month === monthStr);
+    let existing = budgetRecordFor(catName);
     if (existing) {
-      await saveBudget({ ...existing, amount: 0 });
+      await saveBudget(withOverride({ ...existing, amount: 0 }, existing));
     }
   };
 
@@ -112,7 +124,7 @@ export default function Budgets() {
       amount: baseAmt,
       rollover: existing ? existing.rollover : true
     };
-    await saveBudget(record);
+    await saveBudget(withOverride(record, existing));
     
     setIsAssignModalOpen(false);
   };
@@ -125,7 +137,9 @@ export default function Budgets() {
       category: catName,
       month: monthStr,
       amount: existing ? existing.amount : 0,
-      rollover: !currentRollover
+      rollover: !currentRollover,
+      // Rollover is not an amount: whether the rules set this budget is unchanged.
+      ...(existing?.incomeRule ? { incomeRule: existing.incomeRule } : {})
     };
     
     await saveBudget(record);
@@ -250,12 +264,26 @@ export default function Budgets() {
             const totalCatBudget = cat.available + Math.abs(cat.activity);
             const progressPercent = cat.available < 0 ? 100 : (totalCatBudget > 0 ? Math.min(100, (Math.abs(cat.activity) / totalCatBudget) * 100) : 0);
             const progressColor = cat.available < 0 ? 'var(--accent-color)' : '#10b981';
+            const record = budgetRecordFor(cat.name);
+            const ruleState = !isRuleManaged(incomeRules, cat.name, monthStr, record)
+              ? null
+              : (record?.incomeRule?.manual ? 'manual' : 'auto');
 
             return (
               <div key={cat.name} className="category-row">
                 <div className="col-val" data-label="Category" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '4px', paddingRight: '16px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                     <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 500 }}>{cat.name}</span>
+                    {ruleState && (
+                      <span
+                        className={`ir-badge ${ruleState === 'manual' ? 'manual' : ''}`}
+                        title={ruleState === 'manual'
+                          ? 'Set by hand this month. Your income rules leave it alone.'
+                          : 'Set by your income rules. It updates as income arrives.'}
+                      >
+                        {ruleState === 'manual' ? 'Manual' : 'Auto'}
+                      </span>
+                    )}
                     <button 
                       className={`rollover-toggle ${cat.rollover ? 'active' : ''}`}
                       onClick={() => handleToggleRollover(cat.name, cat.rollover)}
