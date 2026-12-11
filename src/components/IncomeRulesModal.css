@@ -1,5 +1,29 @@
-/* Income Rules page. Builds on the am-* section, row and button styles from
-   AutomationSettings.css, which this page imports itself. */
+/* Income Rules modal, opened from the Budgets page. Builds on the am-*
+   section, row and button styles from AutomationSettings.css, which the
+   modal imports itself, and on the shared modal shell in index.css. */
+
+.ir-modal {
+  max-width: 520px;
+}
+
+.ir-modal-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ir-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Inside the modal the sections are outlined, not glass cards: the panel
+   is already one. */
+.ir-section {
+  border: 1px solid var(--border-color);
+}
 
 .ir-switch-row {
   display: flex;

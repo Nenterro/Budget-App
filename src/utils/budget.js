@@ -87,8 +87,7 @@ export function calculateBudgets(rawTransactions, accounts, categories, budgets,
           assigned,
           activity,
           available,
-          rollover,
-          target: catObj.target || 0
+          rollover
         });
         targetMonthData.totalBudgeted += assigned;
       }
