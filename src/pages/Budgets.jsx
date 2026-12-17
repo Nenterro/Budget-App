@@ -5,7 +5,7 @@ import { useData } from '../context/DataContext';
 import { useAppearanceSettings, useIncomeRuleSettings } from '../context/SettingsContext';
 import { isRuleManaged } from '../utils/incomeRules';
 import { formatCurrency, getCurrencySymbol, formatAmountInput } from '../utils/format';
-import { calculateBudgets, calculateTotalBalance } from '../utils/budget';
+import { calculateBudgets, calculateReadyToAssign, calculateTotalBalance } from '../utils/budget';
 import { ChevronLeft, ChevronRight, X, AlertCircle, Plus, Repeat, PieChart, Edit2, Trash2, Home } from 'lucide-react';
 import { addMonths, subMonths, format, endOfMonth, parseISO, eachDayOfInterval, getDay } from 'date-fns';
 import { generateId } from '../store/db';
@@ -40,27 +40,24 @@ export default function Budgets() {
   const [editingCategory, setEditingCategory] = useState('');
   const [editAmount, setEditAmount] = useState('');
 
-  const { budgetData, totalCash, globalBudgetData } = useMemo(() => {
-    // Total cash across all time
-    const totalCash = calculateTotalBalance(transactions, accounts, exchangeRates, baseCurrency);
-    
-    // Budgets for the selected month
-    const budgetData = calculateBudgets(transactions, accounts, categories, budgets || [], exchangeRates, baseCurrency, monthStr);
-    
-    // Global budgets for calculating global Ready to Assign
-    const globalBudgetData = calculateBudgets(transactions, accounts, categories, budgets || [], exchangeRates, baseCurrency, '9999-12');
+  const budgetData = useMemo(
+    () => calculateBudgets(transactions, accounts, categories, budgets || [], exchangeRates, baseCurrency, monthStr),
+    [transactions, accounts, categories, budgets, exchangeRates, baseCurrency, monthStr]
+  );
 
-    return { budgetData, totalCash, globalBudgetData };
-  }, [transactions, accounts, categories, budgets, exchangeRates, baseCurrency, monthStr]);
+  // Total cash across all time
+  const totalCash = useMemo(
+    () => calculateTotalBalance(transactions, accounts, exchangeRates, baseCurrency),
+    [transactions, accounts, exchangeRates, baseCurrency]
+  );
 
-  const leftToBudget = useMemo(() => {
-    let positiveAvailableSum = 0;
-    globalBudgetData.categories.forEach(c => {
-      if (c.available > 0) positiveAvailableSum += c.available;
-    });
-
-    return totalCash - positiveAvailableSum;
-  }, [totalCash, globalBudgetData]);
+  // Ready to Assign is global, not per month. Budgets with roll over off are
+  // held until their month ends; see calculateReadyToAssign.
+  const thisMonth = format(new Date(), 'yyyy-MM');
+  const leftToBudget = useMemo(
+    () => calculateReadyToAssign(transactions, accounts, categories, budgets || [], exchangeRates, baseCurrency, thisMonth),
+    [transactions, accounts, categories, budgets, exchangeRates, baseCurrency, thisMonth]
+  );
 
   const handlePrevMonth = () => {
     setDirection(-1);
