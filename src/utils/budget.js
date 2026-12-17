@@ -6,7 +6,14 @@ export function getMonthString(date = new Date()) {
   return format(startOfMonth(date), 'yyyy-MM');
 }
 
-export function calculateBudgets(rawTransactions, accounts, categories, budgets, exchangeRates, baseCurrency, targetMonthStr) {
+// `options.holdFromMonth` ('yyyy-MM') changes one thing: what happens when a
+// budget with roll over OFF reaches the end of its month. Normally its leftover
+// is dropped there (the month view shows a fresh start). With holdFromMonth set,
+// that only happens for months before holdFromMonth; from that month on the
+// leftover is kept, because the month has not ended yet and the money is still
+// assigned. Ready to Assign uses this; the month view does not.
+export function calculateBudgets(rawTransactions, accounts, categories, budgets, exchangeRates, baseCurrency, targetMonthStr, options = {}) {
+  const { holdFromMonth } = options;
   // Budget activity is measured the same way Stats and Graphs measure spending:
   // a shared expense charges only YOUR portion to its category, with the part
   // other people still owe reported under "Loan". Feeding raw transactions in
@@ -95,6 +102,12 @@ export function calculateBudgets(rawTransactions, accounts, categories, budgets,
       // Setup next month's starting balance
       if (rollover) {
         categoryBalances[cat] = available;
+      } else if (holdFromMonth && month >= holdFromMonth) {
+        // This month hasn't ended yet (or is a future month already budgeted),
+        // so its unspent money is still assigned and must stay out of Ready to
+        // Assign. An overspend isn't carried: the cash is already gone, and it
+        // would be wiped at month end anyway.
+        categoryBalances[cat] = Math.max(0, available);
       } else {
         categoryBalances[cat] = 0;
       }
@@ -102,6 +115,25 @@ export function calculateBudgets(rawTransactions, accounts, categories, budgets,
   });
 
   return targetMonthData;
+}
+
+// Ready to Assign: all cash, minus every category's unspent assigned money.
+//
+// A roll-over category's money stays assigned until it's spent, so it is read
+// at the far-future month. A category with roll over OFF keeps its budget
+// assigned only until its month ends: this month's (and any future month's)
+// unspent budget is held, and once the month is over the leftover comes back
+// to Ready to Assign. Reading every category at the far-future month, as this
+// used to, treated roll-over-off money as already expired, so it was never
+// taken out at all.
+export function calculateReadyToAssign(transactions, accounts, categories, budgets, exchangeRates, baseCurrency, currentMonthStr = getMonthString()) {
+  const totalCash = calculateTotalBalance(transactions, accounts, exchangeRates, baseCurrency);
+  const held = calculateBudgets(transactions, accounts, categories, budgets || [], exchangeRates, baseCurrency, '9999-12', { holdFromMonth: currentMonthStr });
+  let assigned = 0;
+  held.categories.forEach(c => {
+    if (c.available > 0) assigned += c.available;
+  });
+  return totalCash - assigned;
 }
 
 export function calculateTotalBalance(transactions, accounts, exchangeRates, baseCurrency, endDate) {
